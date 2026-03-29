@@ -1,0 +1,170 @@
+index.html<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>GTA Advanced Prototype</title>
+<style>
+  body { margin: 0; overflow: hidden; }
+</style>
+</head>
+<body>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/examples/js/loaders/GLTFLoader.js"></script>
+
+<script>
+let scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87ceeb);
+scene.fog = new THREE.Fog(0xa0d8ff, 50, 500);
+
+// Camera
+let camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 2000);
+
+// Renderer
+let renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.appendChild(renderer.domElement);
+
+// Lighting
+let sun = new THREE.DirectionalLight(0xffffff, 2);
+sun.position.set(100,200,100);
+sun.castShadow = true;
+scene.add(sun);
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.4));
+
+// Ground
+let tex = new THREE.TextureLoader().load('https://threejs.org/examples/textures/terrain/grasslight-big.jpg');
+tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+tex.repeat.set(100,100);
+
+let ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(2000,2000),
+  new THREE.MeshStandardMaterial({ map: tex })
+);
+ground.rotation.x = -Math.PI/2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// Player (car)
+let car;
+let loader = new THREE.GLTFLoader();
+
+loader.load(
+  'https://threejs.org/examples/models/gltf/Flamingo.glb', // placeholder model
+  (gltf) => {
+    car = gltf.scene;
+    car.scale.set(0.02,0.02,0.02);
+    scene.add(car);
+  }
+);
+
+// Controls
+let keys = {};
+document.addEventListener("keydown", e => keys[e.key.toLowerCase()] = true);
+document.addEventListener("keyup", e => keys[e.key.toLowerCase()] = false);
+
+let speed = 0;
+
+// Shooting system
+let bullets = [];
+
+function shoot() {
+  let bullet = new THREE.Mesh(
+    new THREE.SphereGeometry(0.2,8,8),
+    new THREE.MeshBasicMaterial({ color: 0xffff00 })
+  );
+
+  bullet.position.copy(camera.position);
+  bullet.velocity = new THREE.Vector3(0,0,-2).applyQuaternion(camera.quaternion);
+
+  scene.add(bullet);
+  bullets.push(bullet);
+}
+
+document.addEventListener("click", shoot);
+
+// Police system
+let police = [];
+
+function spawnPolice() {
+  let p = new THREE.Mesh(
+    new THREE.BoxGeometry(2,2,4),
+    new THREE.MeshStandardMaterial({ color: 0x0000ff })
+  );
+
+  p.position.set(Math.random()*50,1,Math.random()*50);
+  scene.add(p);
+  police.push(p);
+}
+
+for(let i=0;i<5;i++) spawnPolice();
+
+function updatePolice() {
+  if (!car) return;
+
+  police.forEach(p => {
+    let dir = new THREE.Vector3().subVectors(car.position, p.position).normalize();
+    p.position.add(dir.multiplyScalar(0.05));
+  });
+}
+
+// Car movement
+function updateCar() {
+  if (!car) return;
+
+  if (keys["w"]) speed += 0.01;
+  if (keys["s"]) speed -= 0.01;
+
+  speed *= 0.98;
+
+  if (keys["a"]) car.rotation.y += 0.03;
+  if (keys["d"]) car.rotation.y -= 0.03;
+
+  car.position.x -= Math.sin(car.rotation.y) * speed;
+  car.position.z -= Math.cos(car.rotation.y) * speed;
+}
+
+// Camera follow
+function updateCamera() {
+  if (!car) return;
+
+  let offset = new THREE.Vector3(0,5,-12);
+  offset.applyAxisAngle(new THREE.Vector3(0,1,0), car.rotation.y);
+
+  camera.position.lerp(car.position.clone().add(offset), 0.1);
+  camera.lookAt(car.position);
+}
+
+// Bullet update
+function updateBullets() {
+  bullets.forEach(b => {
+    b.position.add(b.velocity);
+  });
+}
+
+// Animate
+function animate() {
+  requestAnimationFrame(animate);
+
+  updateCar();
+  updateCamera();
+  updateBullets();
+  updatePolice();
+
+  renderer.render(scene, camera);
+}
+animate();
+
+// Resize
+window.addEventListener("resize", () => {
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+
+</body>
+</html>
